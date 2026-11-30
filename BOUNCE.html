@@ -4598,258 +4598,312 @@ socket.on("connect", () => {
 
 function update() {
 
-    // Один вызов update = ровно один физический кадр 60 FPS
-    const dt = 1;
+// Один вызов update = ровно один физический кадр 60 FPS
+const dt = 1;
 
-    if (cube.dragging) {
+if (cube.dragging) {
 
-        cube.x = cube.startX;
-        cube.y = cube.startY;
+    cube.x = cube.startX;
+    cube.y = cube.startY;
 
-        updateCamera();
+    updateCamera();
 
-        return;
-    }
+    return;
+}
 
-    // Гравитация
-    cube.vy += cube.gravity * dt;
+// Координаты куба до движения
+const previousX = cube.x;
+const previousY = cube.y;
 
-    // Трение
-    cube.vx *= Math.pow(cube.airFriction, dt);
-    cube.vy *= Math.pow(cube.airFriction, dt);
+// Гравитация
+cube.vy += cube.gravity * dt;
 
-    // Движение
-    cube.x += cube.vx * dt;
-    cube.y += cube.vy * dt;
+// Трение
+cube.vx *= Math.pow(cube.airFriction, dt);
+cube.vy *= Math.pow(cube.airFriction, dt);
 
-    // След
-    cube.trail.push({
-        x: cube.x,
-        y: cube.y
-    });
+// Движение
+cube.x += cube.vx * dt;
+cube.y += cube.vy * dt;
 
-    if (cube.trail.length > 20) {
-        cube.trail.shift();
-    }
+// След
+cube.trail.push({
+    x: cube.x,
+    y: cube.y
+});
 
-    const half = cube.size / 2;
+if (cube.trail.length > 20) {
+    cube.trail.shift();
+}
 
-    // Падение за карту: возвращаемся к последнему чекпоинту.
-    if (cube.y > 10000) {
+const half = cube.size / 2;
+
+// Падение за карту: возвращаемся к последнему чекпоинту.
+if (cube.y > 10000) {
+    resetGame(true);
+    return;
+}
+
+// Столкновения
+for (const block of blocks) {
+
+// Область прыжка не является физическим блоком.
+if (block.jump) continue;
+
+if (!isColliding(cube, block))
+    continue;
+
+    // Шипы: возрождение у последнего активированного чекпоинта.
+    if (block.spikes) {
         resetGame(true);
         return;
     }
 
-    // Столкновения
-    for (const block of blocks) {
+    // Финиш
+    if (block.finish) {
+        nextLevel();
+        return;
+    }
 
-        if (!isColliding(cube, block))
-            continue;
+    const dx =
+        cube.x -
+        (block.x + block.w / 2);
 
-        // Шипы: возрождение у последнего активированного чекпоинта.
-        if (block.spikes) {
-            resetGame(true);
-            return;
+    const dy =
+        cube.y -
+        (block.y + block.h / 2);
+
+    const overlapX =
+        cube.size / 2 +
+        block.w / 2 -
+        Math.abs(dx);
+
+    const overlapY =
+        cube.size / 2 +
+        block.h / 2 -
+        Math.abs(dy);
+
+    // ФИКСИРОВАННЫЙ ОТСКОК ОТ GRID
+    if (block.grid) {
+        const bounceSpeed = Math.abs(Number(block.bounce) || 0);
+    
+        // Удар сверху
+        if (
+            previousY + half <= block.y &&
+            cube.y + half >= block.y &&
+            cube.vy > 0
+        ) {
+            cube.y = previousY;
+            cube.vy = -bounceSpeed;
         }
-
-        // Финиш
-        if (block.finish) {
-            nextLevel();
-            return;
+    
+        // Удар снизу
+        else if (
+            previousY - half >= block.y + block.h &&
+            cube.y - half <= block.y + block.h &&
+            cube.vy < 0
+        ) {
+            cube.y = previousY;
+            cube.vy = bounceSpeed;
         }
+    
+        // Удар слева
+        else if (
+            previousX + half <= block.x &&
+            cube.x + half >= block.x &&
+            cube.vx > 0
+        ) {
+            cube.x = previousX;
+            cube.vx = -bounceSpeed;
+        }
+    
+        // Удар справа
+        else if (
+            previousX - half >= block.x + block.w &&
+            cube.x - half <= block.x + block.w &&
+            cube.vx < 0
+        ) {
+            cube.x = previousX;
+            cube.vx = bounceSpeed;
+        }
+    
+        continue;
+    }
 
-        const dx =
-            cube.x -
-            (block.x + block.w / 2);
+    // Вертикальное столкновение
+    if (overlapY < overlapX) {
 
-        const dy =
-            cube.y -
-            (block.y + block.h / 2);
+        if (dy < 0) {
 
-        const overlapX =
-            cube.size / 2 +
-            block.w / 2 -
-            Math.abs(dx);
+            cube.y =
+                block.y - half;
 
-        const overlapY =
-            cube.size / 2 +
-            block.h / 2 -
-            Math.abs(dy);
+            cube.vy =
+                -Math.abs(cube.vy) *
+                block.bounce;
 
-        // Вертикальное столкновение
-        if (overlapY < overlapX) {
-
-            if (dy < 0) {
-
-                cube.y =
-                    block.y - half;
-
-                cube.vy =
-                    -Math.abs(cube.vy) *
-                    block.bounce;
-
-            } else {
-
-                cube.y =
-                    block.y +
-                    block.h +
-                    half;
-
-                cube.vy =
-                    Math.abs(cube.vy) *
-                    block.bounce;
-            }
-
-        // Горизонтальное столкновение
         } else {
 
-            if (dx < 0) {
+            cube.y =
+                block.y +
+                block.h +
+                half;
 
-                cube.x =
-                    block.x - half;
-
-                cube.vx =
-                    -Math.abs(cube.vx) *
-                    block.bounce;
-
-            } else {
-
-                cube.x =
-                    block.x +
-                    block.w +
-                    half;
-
-                cube.vx =
-                    Math.abs(cube.vx) *
-                    block.bounce;
-            }
+            cube.vy =
+                Math.abs(cube.vy) *
+                block.bounce;
         }
 
+    // Горизонтальное столкновение
+    } else {
+
+        if (dx < 0) {
+
+            cube.x =
+                block.x - half;
+
+            cube.vx =
+                -Math.abs(cube.vx) *
+                block.bounce;
+
+        } else {
+
+            cube.x =
+                block.x +
+                block.w +
+                half;
+
+            cube.vx =
+                Math.abs(cube.vx) *
+                block.bounce;
+        }
     }
-    /*
-       Коллизия с другими игроками.
-       Оба игрока получают противоположные скорости.
-    */
+
+}
+/*
+   Коллизия с другими игроками.
+   Оба игрока получают противоположные скорости.
+*/
+
+if (playersVisible) {
     
-    if (playersVisible) {
+    for (const id in players) {
+    
+        if (id === socket.id) {
+            continue;
+        }
+    
+        const player = players[id];
+    
+        if (!player || Number(player.level) !== Number(selectedLevel) || !isCollidingWithPlayer(player)) {
+            continue;
+        }
+    
+        const otherX = Number(player.x);
+        const otherY = Number(player.y);
+    
+        if (!Number.isFinite(otherX) ||
+            !Number.isFinite(otherY)) {
+            continue;
+        }
+    
+        const otherSize = Number(player.size) > 0
+            ? Number(player.size)
+            : cube.size;
+    
+        const otherVx = Number.isFinite(Number(player.vx))
+            ? Number(player.vx)
+            : 0;
+    
+        const otherVy = Number.isFinite(Number(player.vy))
+            ? Number(player.vy)
+            : 0;
+    
+        const dx = cube.x - otherX;
+        const dy = cube.y - otherY;
+    
+        const halfWidth = (cube.size + otherSize) / 2;
+    
+        const overlapX = halfWidth - Math.abs(dx);
+        const overlapY = halfWidth - Math.abs(dy);
+    
+        let targetVx = otherVx;
+        let targetVy = otherVy;
+    
+        /*
+           Горизонтальное столкновение.
+        */
+    
+        if (overlapX <= overlapY) {
         
-        for (const id in players) {
+            const direction = dx === 0
+                ? (String(socket.id).localeCompare(String(id)) < 0
+                    ? -1
+                    : 1)
+                : Math.sign(dx);
         
-            if (id === socket.id) {
-                continue;
-            }
+            const averageSpeed =
+                (Math.abs(cube.vx) + Math.abs(otherVx)) / 2;
         
-            const player = players[id];
+            // Раздвигаем кубы.
+            cube.x = otherX + direction * halfWidth;
         
-            if (!player || Number(player.level) !== Number(selectedLevel) || !isCollidingWithPlayer(player)) {
-                continue;
-            }
+            // Скорости обоих кубов направлены наружу.
+            cube.vx = direction * averageSpeed;
+            targetVx = -direction * averageSpeed;
         
-            const otherX = Number(player.x);
-            const otherY = Number(player.y);
-        
-            if (!Number.isFinite(otherX) ||
-                !Number.isFinite(otherY)) {
-                continue;
-            }
-        
-            const otherSize = Number(player.size) > 0
-                ? Number(player.size)
-                : cube.size;
-        
-            const otherVx = Number.isFinite(Number(player.vx))
-                ? Number(player.vx)
-                : 0;
-        
-            const otherVy = Number.isFinite(Number(player.vy))
-                ? Number(player.vy)
-                : 0;
-        
-            const dx = cube.x - otherX;
-            const dy = cube.y - otherY;
-        
-            const halfWidth = (cube.size + otherSize) / 2;
-        
-            const overlapX = halfWidth - Math.abs(dx);
-            const overlapY = halfWidth - Math.abs(dy);
-        
-            let targetVx = otherVx;
-            let targetVy = otherVy;
-        
-            /*
-               Горизонтальное столкновение.
-            */
-        
-            if (overlapX <= overlapY) {
-            
-                const direction = dx === 0
-                    ? (String(socket.id).localeCompare(String(id)) < 0
-                        ? -1
-                        : 1)
-                    : Math.sign(dx);
-            
-                const averageSpeed =
-                    (Math.abs(cube.vx) + Math.abs(otherVx)) / 2;
-            
-                // Раздвигаем кубы.
-                cube.x = otherX + direction * halfWidth;
-            
-                // Скорости обоих кубов направлены наружу.
-                cube.vx = direction * averageSpeed;
-                targetVx = -direction * averageSpeed;
-            
-            } else {
-            
-                /*
-                   Вертикальное столкновение.
-                */
-            
-                const direction = dy === 0
-                    ? (String(socket.id).localeCompare(String(id)) < 0
-                        ? -1
-                        : 1)
-                    : Math.sign(dy);
-            
-                const averageSpeed =
-                    (Math.abs(cube.vy) + Math.abs(otherVy)) / 2;
-            
-                // Раздвигаем кубы.
-                cube.y = otherY + direction * halfWidth;
-            
-                cube.vy = direction * averageSpeed;
-                targetVy = -direction * averageSpeed;
-            }
+        } else {
         
             /*
-               Передаём результат столкновения второму игроку.
+               Вертикальное столкновение.
             */
         
-            const now = performance.now();
-            const lastSent = lastCollisionSentAt.get(id) || 0;
+            const direction = dy === 0
+                ? (String(socket.id).localeCompare(String(id)) < 0
+                    ? -1
+                    : 1)
+                : Math.sign(dy);
         
-            if (now - lastSent >= 120) {
+            const averageSpeed =
+                (Math.abs(cube.vy) + Math.abs(otherVy)) / 2;
+        
+            // Раздвигаем кубы.
+            cube.y = otherY + direction * halfWidth;
+        
+            cube.vy = direction * averageSpeed;
+            targetVy = -direction * averageSpeed;
+        }
+    
+        /*
+           Передаём результат столкновения второму игроку.
+        */
+    
+        const now = performance.now();
+        const lastSent = lastCollisionSentAt.get(id) || 0;
+    
+        if (now - lastSent >= 120) {
+        
+            lastCollisionSentAt.set(id, now);
+        
+            socket.emit("player:collision", {
+                targetId: id,
             
-                lastCollisionSentAt.set(id, now);
+                selfVx: cube.vx,
+                selfVy: cube.vy,
             
-                socket.emit("player:collision", {
-                    targetId: id,
-                
-                    selfVx: cube.vx,
-                    selfVy: cube.vy,
-                
-                    targetVx,
-                    targetVy
-                });
-            }
+                targetVx,
+                targetVy
+            });
         }
     }
+}
 
-    // Чекпоинт активируется только при реальном касании его маркера.
-    updateCheckpointActivation();
+// Чекпоинт активируется только при реальном касании его маркера.
+updateCheckpointActivation();
 
-    updateCamera();
+updateCamera();
 
-    syncPlayerPosition();
+syncPlayerPosition();
 }
 
 
@@ -4951,11 +5005,6 @@ function updateCamera() {
         camera.smoothness;
 }
 
-
-/* =====================================================
-   ФОН
-===================================================== */
-
 /* =====================================================
    ФОН
 ===================================================== */
@@ -5027,237 +5076,205 @@ function drawCheckpoints() {
 
 function drawBlocks() {
 
-    for (const block of blocks) {
+for (const block of blocks) {
 
-        const x =
-            block.x -
-            camera.x;
+    const x =
+        block.x -
+        camera.x;
 
-        const y =
-            block.y -
-            camera.y;
-
-
-        /*
-           ШИПЫ
-        */
-
-        if (block.spikes) {
-
-            const spikeSize = 10;
-
-            const spikeWidth = 30;
+    const y =
+        block.y -
+        camera.y;
 
 
-            /*
-               Основа.
-            */
+    /*
+       ШИПЫ
+    */
 
-            ctx.fillStyle =
-                block.color;
+    if (block.spikes) {
 
-            ctx.shadowBlur = 15;
+        const spikeSize = 10;
 
-            ctx.shadowColor =
-                block.color;
-
-
-            ctx.fillRect(
-                x,
-                y,
-                block.w,
-                block.h
-            );
-
-
-            ctx.shadowBlur = 0;
-
-
-            /*
-               Сверху и снизу.
-            */
-
-            for (
-                let sx = x;
-                sx < x + block.w;
-                sx += spikeWidth
-            ) {
-
-                const w =
-                    Math.min(
-                        spikeWidth,
-                        x + block.w - sx
-                    );
-
-
-                /*
-                   Верхний.
-                */
-
-                ctx.beginPath();
-
-                ctx.moveTo(
-                    sx,
-                    y
-                );
-
-                ctx.lineTo(
-                    sx + w / 2,
-                    y - spikeSize
-                );
-
-                ctx.lineTo(
-                    sx + w,
-                    y
-                );
-
-                ctx.closePath();
-
-                ctx.fill();
-
-
-                /*
-                   Нижний.
-                */
-
-                ctx.beginPath();
-
-                ctx.moveTo(
-                    sx,
-                    y + block.h
-                );
-
-                ctx.lineTo(
-                    sx + w / 2,
-                    y + block.h +
-                    spikeSize
-                );
-
-                ctx.lineTo(
-                    sx + w,
-                    y + block.h
-                );
-
-                ctx.closePath();
-
-                ctx.fill();
-            }
-
-
-            /*
-               Слева и справа.
-            */
-
-            for (
-                let sy = y;
-                sy < y + block.h;
-                sy += spikeWidth
-            ) {
-
-                const h =
-                    Math.min(
-                        spikeWidth,
-                        y + block.h - sy
-                    );
-
-
-                /*
-                   Левый.
-                */
-
-                ctx.beginPath();
-
-                ctx.moveTo(
-                    x,
-                    sy
-                );
-
-                ctx.lineTo(
-                    x - spikeSize,
-                    sy + h / 2
-                );
-
-                ctx.lineTo(
-                    x,
-                    sy + h
-                );
-
-                ctx.closePath();
-
-                ctx.fill();
-
-
-                /*
-                   Правый.
-                */
-
-                ctx.beginPath();
-
-                ctx.moveTo(
-                    x + block.w,
-                    sy
-                );
-
-                ctx.lineTo(
-                    x + block.w +
-                    spikeSize,
-                    sy + h / 2
-                );
-
-                ctx.lineTo(
-                    x + block.w,
-                    sy + h
-                );
-
-                ctx.closePath();
-
-                ctx.fill();
-            }
-
-
-            continue;
-        }
+        const spikeWidth = 30;
 
 
         /*
-           ФИНИШ.
+           Основа.
         */
 
-        if (block.finish) {
+        ctx.fillStyle =
+            block.color;
 
-            ctx.shadowBlur = 25;
+        ctx.shadowBlur = 15;
 
-            ctx.shadowColor =
-                block.color;
+        ctx.shadowColor =
+            block.color;
 
-            ctx.fillStyle =
-                block.color;
 
+        ctx.fillRect(
+            x,
+            y,
+            block.w,
+            block.h
+        );
+
+
+        ctx.shadowBlur = 0;
+
+
+        /*
+           Сверху и снизу.
+        */
+
+        for (
+            let sx = x;
+            sx < x + block.w;
+            sx += spikeWidth
+        ) {
+
+            const w =
+                Math.min(
+                    spikeWidth,
+                    x + block.w - sx
+                );
+
+
+            /*
+               Верхний.
+            */
 
             ctx.beginPath();
 
-            ctx.roundRect(
-                x,
-                y,
-                block.w,
-                block.h,
-                8
+            ctx.moveTo(
+                sx,
+                y
             );
+
+            ctx.lineTo(
+                sx + w / 2,
+                y - spikeSize
+            );
+
+            ctx.lineTo(
+                sx + w,
+                y
+            );
+
+            ctx.closePath();
 
             ctx.fill();
 
 
-            ctx.shadowBlur = 0;
+            /*
+               Нижний.
+            */
 
-            continue;
+            ctx.beginPath();
+
+            ctx.moveTo(
+                sx,
+                y + block.h
+            );
+
+            ctx.lineTo(
+                sx + w / 2,
+                y + block.h +
+                spikeSize
+            );
+
+            ctx.lineTo(
+                sx + w,
+                y + block.h
+            );
+
+            ctx.closePath();
+
+            ctx.fill();
         }
 
 
         /*
-           Обычный блок.
+           Слева и справа.
         */
 
-        ctx.shadowBlur = 20;
+        for (
+            let sy = y;
+            sy < y + block.h;
+            sy += spikeWidth
+        ) {
+
+            const h =
+                Math.min(
+                    spikeWidth,
+                    y + block.h - sy
+                );
+
+
+            /*
+               Левый.
+            */
+
+            ctx.beginPath();
+
+            ctx.moveTo(
+                x,
+                sy
+            );
+
+            ctx.lineTo(
+                x - spikeSize,
+                sy + h / 2
+            );
+
+            ctx.lineTo(
+                x,
+                sy + h
+            );
+
+            ctx.closePath();
+
+            ctx.fill();
+
+
+            /*
+               Правый.
+            */
+
+            ctx.beginPath();
+
+            ctx.moveTo(
+                x + block.w,
+                sy
+            );
+
+            ctx.lineTo(
+                x + block.w +
+                spikeSize,
+                sy + h / 2
+            );
+
+            ctx.lineTo(
+                x + block.w,
+                sy + h
+            );
+
+            ctx.closePath();
+
+            ctx.fill();
+        }
+
+
+        continue;
+    }
+
+
+    /*
+       ФИНИШ.
+    */
+
+    if (block.finish) {
+
+        ctx.shadowBlur = 25;
 
         ctx.shadowColor =
             block.color;
@@ -5280,7 +5297,121 @@ function drawBlocks() {
 
 
         ctx.shadowBlur = 0;
+
+        continue;
     }
+
+    if (block.grid) {
+        ctx.save();
+
+        ctx.shadowBlur = 0;
+        ctx.strokeStyle = block.color;
+        ctx.lineWidth = 1;
+
+        const cellSize = 10;
+
+        // Вертикальные линии
+        for (let gx = cellSize; gx < block.w; gx += cellSize) {
+            ctx.beginPath();
+            ctx.moveTo(x + gx, y);
+            ctx.lineTo(x + gx, y + block.h);
+            ctx.stroke();
+        }
+    
+        // Горизонтальные линии
+        for (let gy = cellSize; gy < block.h; gy += cellSize) {
+            ctx.beginPath();
+            ctx.moveTo(x, y + gy);
+            ctx.lineTo(x + block.w, y + gy);
+            ctx.stroke();
+        }
+    
+        // Внешняя граница
+        ctx.strokeRect(x, y, block.w, block.h);
+    
+        ctx.restore();
+        continue;
+    }
+
+
+    /*
+       Обычный блок.
+    */
+
+    ctx.shadowBlur = 20;
+
+    ctx.shadowColor =
+        block.color;
+
+    ctx.fillStyle =
+        block.color;
+
+
+    ctx.beginPath();
+
+    ctx.roundRect(
+        x,
+        y,
+        block.w,
+        block.h,
+        8
+    );
+
+    ctx.fill();
+
+
+    ctx.shadowBlur = 0;
+}
+}
+
+// Сначала рисуем все области дополнительного прыжка,
+// чтобы они находились позади обычных блоков.
+
+for (const block of blocks) {
+
+if (!block.jump) continue;
+
+const x = block.x - camera.x;
+const y = block.y - camera.y;
+
+ctx.save();
+
+// Полупрозрачная область.
+ctx.fillStyle = block.color || "#ffffff55";
+
+ctx.fillRect(
+x,
+y,
+block.w,
+block.h
+);
+
+// Пунктирная граница.
+ctx.strokeStyle = "rgba(255,255,255,0.8)";
+ctx.lineWidth = 2;
+ctx.setLineDash([12, 8]);
+
+ctx.strokeRect(
+x,
+y,
+block.w,
+block.h
+);
+
+ctx.setLineDash([]);
+
+// Подпись.
+ctx.fillStyle = "rgba(255,255,255,0.85)";
+ctx.font = "bold 16px Arial";
+ctx.textAlign = "center";
+
+ctx.fillText(
+"EXTRA JUMP",
+x + block.w / 2,
+y + block.h / 2
+);
+
+ctx.restore();
 }
 
 
@@ -5799,7 +5930,6 @@ function drawCube() {
 }
 
 
-"16"
 
 /* =====================================================
    КООРДИНАТЫ
@@ -6326,7 +6456,7 @@ const infoTabs = document.querySelectorAll(".info-tab");
 
 // Эти значения можно изменить под свою сборку игры.
 const GAME_INFO = {
-author: "_",
+author: "♦♦♦BENprogrammer♦♦♦",
 version: "0.1.0"
 };
 
