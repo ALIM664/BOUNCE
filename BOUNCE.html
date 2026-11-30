@@ -4140,84 +4140,84 @@ function getWorldPointerPosition(e) {
 
 function isCubeOnBlock() {
 
-    const half = cube.size / 2;
+const half = cube.size / 2;
 
-    // Обычные блоки
-    for (const block of blocks) {
+// Обычные блоки
+for (const block of blocks) {
 
-        if (block.spikes || block.finish)
+    if (block.spikes || block.finish || block.jump)
+        continue;
+
+    const horizontal =
+        cube.x + half > block.x &&
+        cube.x - half <
+            block.x + block.w;
+
+    const onTop =
+        Math.abs(
+            (cube.y + half) -
+            block.y
+        ) <= 8;
+
+    if (horizontal && onTop) {
+        return true;
+    }
+}
+
+
+// Другие игроки
+if (playersVisible) {
+
+    for (const id in players) {
+
+        // Самого себя пропускаем
+        if (id === socket.id)
             continue;
 
+        const player = players[id];
+
+        if (!player || Number(player.level) !== Number(selectedLevel))
+            continue;
+
+        const playerSize =
+            Number(player.size) ||
+            cube.size;
+
+        const playerHalf =
+            playerSize / 2;
+
+
         const horizontal =
-            cube.x + half > block.x &&
+            cube.x + half >
+                Number(player.x) - playerHalf &&
+
             cube.x - half <
-                block.x + block.w;
+                Number(player.x) + playerHalf;
+
+
+        /*
+           Нижняя часть нашего куба
+           должна находиться около
+           верхней части другого игрока.
+        */
 
         const onTop =
             Math.abs(
                 (cube.y + half) -
-                block.y
+                (Number(player.y) - playerHalf)
             ) <= 8;
 
-        if (horizontal && onTop) {
+
+        if (
+            horizontal &&
+            onTop
+        ) {
             return true;
         }
     }
+}
 
-
-    // Другие игроки
-    if (playersVisible) {
-
-        for (const id in players) {
-
-            // Самого себя пропускаем
-            if (id === socket.id)
-                continue;
-
-            const player = players[id];
-
-            if (!player || Number(player.level) !== Number(selectedLevel))
-                continue;
-
-            const playerSize =
-                Number(player.size) ||
-                cube.size;
-
-            const playerHalf =
-                playerSize / 2;
-
-
-            const horizontal =
-                cube.x + half >
-                    Number(player.x) - playerHalf &&
-
-                cube.x - half <
-                    Number(player.x) + playerHalf;
-
-
-            /*
-               Нижняя часть нашего куба
-               должна находиться около
-               верхней части другого игрока.
-            */
-
-            const onTop =
-                Math.abs(
-                    (cube.y + half) -
-                    (Number(player.y) - playerHalf)
-                ) <= 8;
-
-
-            if (
-                horizontal &&
-                onTop
-            ) {
-                return true;
-            }
-        }
-    }
-
-    return false;
+return false;
 }
 
 
@@ -4263,8 +4263,12 @@ function startDrag(e) {
        когда он стоит на блоке.
     */
 
-    if (!isCubeOnBlock())
+    if (
+        !isCubeOnBlock() &&
+        !isCubeInsideJumpArea()
+    ) {
         return;
+    }
 
 
     /*
@@ -4485,6 +4489,25 @@ function isColliding(c,b) {
         c.y - half <
             b.y + b.h
     );
+}
+
+/* =====================================================
+   ОБЛАСТЬ ДОПОЛНИТЕЛЬНОГО ПРЫЖКА
+===================================================== */
+
+function isCubeInsideJumpArea() {
+    const half = cube.size / 2;
+
+    return blocks.some(block => {
+        if (!block.jump) return false;
+
+        return (
+            cube.x + half > block.x &&
+            cube.x - half < block.x + block.w &&
+            cube.y + half > block.y &&
+            cube.y - half < block.y + block.h
+        );
+    });
 }
 
 /* =====================================================
